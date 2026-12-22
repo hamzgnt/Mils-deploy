@@ -281,6 +281,39 @@
 
       renderKeyList(keys);
     }
+async function resetHwid(id, btn) {
+  const oldText = btn.textContent;
+  btn.textContent = "Reset...";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/reset-hwid`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+      },
+      body: JSON.stringify({ id }),
+    });
+
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok || !payload.ok) {
+      btn.textContent = oldText;
+      btn.disabled = false;
+      setMsg("Gagal reset HWID: " + (payload.error || `HTTP ${res.status}`), true);
+      return;
+    }
+
+    btn.textContent = "HWID Reset";
+    btn.disabled = false;
+    await loadData();
+  } catch (err) {
+    btn.textContent = oldText;
+    btn.disabled = false;
+    setMsg("Gagal reset HWID: " + err.message, true);
+  }
+}
 
     loadData();
   </script>
