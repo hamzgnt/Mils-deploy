@@ -152,6 +152,167 @@
     }
 
     loadData();
+
+    async function copyKey(keyCode, btn) {
+  try {
+    await navigator.clipboard.writeText(keyCode);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = keyCode;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+
+  const oldText = btn.textContent;
+  btn.textContent = "Tersalin";
+  btn.disabled = true;
+  setTimeout(() => {
+    btn.textContent = oldText;
+    btn.disabled = false;
+  }, 1200);
+}
+
+async function resetHwid(id, btn) {
+  const oldText = btn.textContent;
+  btn.textContent = "Reset...";
+  btn.disabled = true;
+
+  const { error } = await db
+    .from("keys")
+    .update({ hwid: null })
+    .eq("id", id);
+
+  btn.disabled = false;
+
+  if (error) {
+    btn.textContent = oldText;
+    const msgEl = document.getElementById("msg");
+    if (msgEl) {
+      msgEl.textContent = "Gagal reset HWID (cek RLS UPDATE): " + error.message;
+    }
+    return;
+  }
+
+  btn.textContent = "HWID Reset";
+  await loadData();
+}
+
+function renderKeyList(keys) {
+  const listEl = document.getElementById("keyList");
+  if (!listEl) return;
+  listEl.innerHTML = "";
+
+  for (const row of keys || []) {
+    const expText = row.expires_at
+      ? new Date(row.expires_at).toLocaleDateString("id-ID")
+      : "Permanen";
+    const hwidLabel = row.hwid ? `HWID: ${row.hwid}` : "HWID: kosong";
+
+    const item = document.createElement("div");
+    item.className =
+      "flex items-center justify-between gap-2 border border-[#E5DDD3] rounded-lg p-3 bg-white";
+
+    const info = document.createElement("div");
+    info.className = "min-w-0";
+
+    const codeEl = document.createElement("div");
+    codeEl.className = "font-mono font-semibold text-sm text-[#2B2118] truncate";
+    codeEl.textContent = row.key_code || "";
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "text-[11px] text-[#7A6B5E] truncate";
+    metaEl.textContent = `${row.product_name || "DIMZMOD"} • ${row.max_devices || 1} device • ${expText} • ${hwidLabel}`;
+
+    info.append(codeEl, metaEl);
+
+    const actions = document.createElement("div");
+    actions.className = "flex items-center gap-1.5 shrink-0";
+
+    const btnCopy = document.createElement("button");
+    btnCopy.type = "button";
+    btnCopy.textContent = "Salin";
+    btnCopy.className =
+      "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
+    btnCopy.addEventListener("click", () => copyKey(row.key_code, btnCopy));
+
+    const btnReset = document.createElement("button");
+    btnReset.type = "button";
+    btnReset.textContent = "Reset HWID";
+    btnReset.className =
+      "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
+    btnReset.addEventListener("click", () => resetHwid(row.id, btnReset));
+
+    const btnDel = document.createElement("button");
+    btnDel.type = "button";
+    btnDel.textContent = "Hapus";
+    btnDel.className = "px-2.5 py-1 rounded text-[#A84A2F] text-[11px] font-medium";
+    btnDel.addEventListener("click", () => deleteKey(row.id));
+
+    actions.append(btnCopy, btnReset, btnDel);
+    item.append(info, actions);
+    listEl.appendChild(item);
+  }
+}
+
+async function loadData() {
+  const { data: setting } = await db
+    .from("settings")
+    .select("*")
+    .eq("id", 1)
+    .single();
+
+  if (setting) {
+    isMaint = Boolean(setting.maintenance_mode);
+    const btn = document.getElementById("btnMaint");
+    if (btn) {
+      btn.textContent = isMaint ? "ON" : "OFF";
+      btn.className = isMaint
+        ? "px-4 py-1.5 rounded text-xs font-bold bg-[#A84A2F] text-white"
+        : "px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]";
+    }
+  }
+
+  const { data: keys, error } = await db
+    .from("keys")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    const msgEl = document.getElementById("msg");
+    if (msgEl) msgEl.textContent = "Error: " + error.message;
+    return;
+  }
+
+  const now = new Date();
+  let active = 0;
+  let expired = 0;
+
+  for (const row of keys || []) {
+    const isExp = row.expires_at && new Date(row.expires_at) < now;
+    if (isExp) expired++;
+    else if (row.is_active) active++;
+  }
+
+  const totalEl = document.getElementById("statTotal");
+  const activeEl = document.getElementById("statActive");
+  const expiredEl = document.getElementById("statExpired");
+  if (totalEl) totalEl.textContent = String((keys || []).length);
+  if (activeEl) activeEl.textContent = String(active);
+  if (expiredEl) expiredEl.textContent = String(expired);
+
+  renderKeyList(keys);
+}
+
+async function deleteKey(id) {
+  await db.from("keys").delete().eq("id", id);
+  await loadData();
+}
+
+loadData();
   </script>
 </body>
 </html>
