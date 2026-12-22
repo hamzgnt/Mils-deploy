@@ -286,6 +286,19 @@
   </script>
 </body>
 </html>
+nst activeEl = document.getElementById("statActive");
+      const expiredEl = document.getElementById("statExpired");
+      if (totalEl) totalEl.textContent = String((keys || []).length);
+      if (activeEl) activeEl.textContent = String(active);
+      if (expiredEl) expiredEl.textContent = String(expired);
+
+      renderKeyList(keys);
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
  (setting) {
     isMaint = Boolean(setting.maintenance_mode);
     const btn = document.getElementById("btnMaint");
