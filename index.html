@@ -35,9 +35,9 @@
     <div class="bg-white border border-[#E5DDD3] rounded-lg p-4 flex items-center justify-between">
       <div>
         <p class="text-sm font-semibold">Mode Maintenance</p>
-        <p class="text-xs text-[#7A6B5E]">Halaman Get Key & verifikasi</p>
+        <p class="text-xs text-[#7A6B5E]">Halaman Get Key &amp; verifikasi</p>
       </div>
-      <button id="btnMaint" onclick="toggleMaintenance()" class="px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]">OFF</button>
+      <button id="btnMaint" type="button" onclick="toggleMaintenance()" class="px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]">OFF</button>
     </div>
 
     <div class="bg-white border border-[#E5DDD3] rounded-lg p-4 space-y-3">
@@ -58,7 +58,7 @@
           <option value="5">5 Perangkat</option>
         </select>
       </div>
-      <button onclick="createKey()" class="w-full bg-[#A84A2F] text-white font-semibold py-2.5 rounded text-sm hover:opacity-90">+ Buat Key Baru</button>
+      <button type="button" onclick="createKey()" class="w-full bg-[#A84A2F] text-white font-semibold py-2.5 rounded text-sm hover:opacity-90">+ Buat Key Baru</button>
       <p id="msg" class="text-xs text-center text-[#1E6B3A]"></p>
     </div>
 
@@ -70,62 +70,82 @@
 
   <script>
     const SUPABASE_URL = "https://jwjooydjhwmelyvutjqo.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_C1itK7Yv8JOXl_RTFIs9og_Z7AFjkje";
+    const SUPABASE_KEY = "sb_publishable_C1itK7Yv8J0X1_RTFIs9og_Z7AFjkje";
     const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     let isMaint = false;
 
-    async function loadData() {
-      const { data: setting } = await db.from('settings').select('*').eq('id', 1).single();
-      if (setting) {
-        isMaint = setting.maintenance_mode;
-        const btn = document.getElementById('btnMaint');
-        btn.textContent = isMaint ? 'ON' : 'OFF';
-        btn.className = isMaint
-          ? 'px-4 py-1.5 rounded text-xs font-bold bg-[#A84A2F] text-white'
-          : 'px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]';
+    function setMsg(text, isError = false) {
+      const msgEl = document.getElementById("msg");
+      if (!msgEl) return;
+      msgEl.textContent = text;
+      msgEl.className = isError
+        ? "text-xs text-center text-[#A84A2F]"
+        : "text-xs text-center text-[#1E6B3A]";
+    }
+
+    async function copyKey(keyCode, btn) {
+      try {
+        await navigator.clipboard.writeText(keyCode);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = keyCode;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
       }
 
-      const { data: keys, error } = await db.from('keys').select('*').order('created_at', { ascending: false });
+      const oldText = btn.textContent;
+      btn.textContent = "Tersalin";
+      btn.disabled = true;
+      setTimeout(() => {
+        btn.textContent = oldText;
+        btn.disabled = false;
+      }, 1200);
+    }
+
+    async function resetHwid(id, btn) {
+      const oldText = btn.textContent;
+      btn.textContent = "Reset...";
+      btn.disabled = true;
+
+      const { error } = await db.from("keys").update({ hwid: null }).eq("id", id);
+      btn.disabled = false;
+
       if (error) {
-        document.getElementById('msg').textContent = 'Error: ' + error.message;
+        btn.textContent = oldText;
+        setMsg("Gagal reset HWID (cek RLS UPDATE): " + error.message, true);
         return;
       }
 
-      const now = new Date();
-      let active = 0, expired = 0;
-      const listEl = document.getElementById('keyList');
-      listEl.innerHTML = '';
-
-      keys.forEach(k => {
-        const isExp = k.expires_at && new Date(k.expires_at) < now;
-        if (isExp || !k.is_active) expired++; else active++;
-        listEl.innerHTML += `
-          <div class="border border-[#E5DDD3] rounded p-2.5 flex justify-between items-center bg-[#FAF7F2]">
-            <div>
-              <p class="font-mono font-bold text-[#2B2118]">${k.key_code}</p>
-              <p class="text-[10px] text-[#7A6B5E]">${k.product_name} • ${k.max_devices} device • ${k.expires_at ? new Date(k.expires_at).toLocaleDateString('id-ID') : 'Permanen'}</p>
-            </div>
-            <button onclick="deleteKey(${k.id})" class="text-[#A84A2F] font-semibold px-2 py-1">Hapus</button>
-          </div>
-        `;
-      });
-
-      document.getElementById('statTotal').textContent = keys.length;
-      document.getElementById('statActive').textContent = active;
-      document.getElementById('statExpired').textContent = expired;
+      btn.textContent = "HWID Reset";
+      await loadData();
     }
 
     async function toggleMaintenance() {
-      await db.from('settings').update({ maintenance_mode: !isMaint }).eq('id', 1);
-      loadData();
+      const { error } = await db
+        .from("settings")
+        .update({ maintenance_mode: !isMaint })
+        .eq("id", 1);
+
+      if (error) {
+        setMsg("Gagal ubah maintenance: " + error.message, true);
+        return;
+      }
+      await loadData();
     }
 
     async function createKey() {
-      const product = document.getElementById('product').value;
-      const days = parseInt(document.getElementById('duration').value);
-      const maxDevices = parseInt(document.getElementById('maxDevices').value);
-      const rand = Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
-      const keyCode = 'DMZ-' + rand;
+      const product = document.getElementById("product").value;
+      const days = parseInt(document.getElementById("duration").value, 10);
+      const maxDevices = parseInt(document.getElementById("maxDevices").value, 10);
+      const rand =
+        Math.random().toString(36).substring(2, 6).toUpperCase() +
+        "-" +
+        Math.random().toString(36).substring(2, 6).toUpperCase();
+      const keyCode = "DMZ-" + rand;
 
       let expiresAt = null;
       if (days > 0) {
@@ -134,7 +154,7 @@
         expiresAt = d.toISOString();
       }
 
-      const { error } = await db.from('keys').insert([{
+      const { error } = await db.from("keys").insert([{
         key_code: keyCode,
         product_name: product,
         max_devices: maxDevices,
@@ -142,130 +162,131 @@
         is_active: true
       }]);
 
-      document.getElementById('msg').textContent = error ? 'Gagal: ' + error.message : 'Berhasil dibuat: ' + keyCode;
-      if (!error) loadData();
+      if (error) {
+        setMsg("Gagal: " + error.message, true);
+        return;
+      }
+
+      setMsg("Berhasil dibuat: " + keyCode, false);
+      await loadData();
     }
 
     async function deleteKey(id) {
-      await db.from('keys').delete().eq('id', id);
-      loadData();
+      const { error } = await db.from("keys").delete().eq("id", id);
+      if (error) {
+        setMsg("Gagal hapus key: " + error.message, true);
+        return;
+      }
+      await loadData();
+    }
+
+    function renderKeyList(keys) {
+      const listEl = document.getElementById("keyList");
+      if (!listEl) return;
+      listEl.innerHTML = "";
+
+      for (const row of keys || []) {
+        const expText = row.expires_at
+          ? new Date(row.expires_at).toLocaleDateString("id-ID")
+          : "Permanen";
+        const hwidLabel = row.hwid ? `HWID: ${row.hwid}` : "HWID: kosong";
+
+        const item = document.createElement("div");
+        item.className = "flex items-center justify-between gap-2 border border-[#E5DDD3] rounded-lg p-3 bg-white";
+
+        const info = document.createElement("div");
+        info.className = "min-w-0";
+
+        const codeEl = document.createElement("div");
+        codeEl.className = "font-mono font-semibold text-sm text-[#2B2118] truncate";
+        codeEl.textContent = row.key_code || "";
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "text-[11px] text-[#7A6B5E] truncate";
+        metaEl.textContent = `${row.product_name || "DIMZMOD"} • ${row.max_devices || 1} device • ${expText} • ${hwidLabel}`;
+
+        info.append(codeEl, metaEl);
+
+        const actions = document.createElement("div");
+        actions.className = "flex items-center gap-1.5 shrink-0";
+
+        const btnCopy = document.createElement("button");
+        btnCopy.type = "button";
+        btnCopy.textContent = "Salin";
+        btnCopy.className = "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
+        btnCopy.addEventListener("click", () => copyKey(row.key_code, btnCopy));
+
+        const btnReset = document.createElement("button");
+        btnReset.type = "button";
+        btnReset.textContent = "Reset HWID";
+        btnReset.className = "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
+        btnReset.addEventListener("click", () => resetHwid(row.id, btnReset));
+
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.textContent = "Hapus";
+        btnDel.className = "px-2.5 py-1 rounded text-[#A84A2F] text-[11px] font-medium";
+        btnDel.addEventListener("click", () => deleteKey(row.id));
+
+        actions.append(btnCopy, btnReset, btnDel);
+        item.append(info, actions);
+        listEl.appendChild(item);
+      }
+    }
+
+    async function loadData() {
+      const { data: setting } = await db
+        .from("settings")
+        .select("*")
+        .eq("id", 1)
+        .single();
+
+      if (setting) {
+        isMaint = Boolean(setting.maintenance_mode);
+        const btn = document.getElementById("btnMaint");
+        if (btn) {
+          btn.textContent = isMaint ? "ON" : "OFF";
+          btn.className = isMaint
+            ? "px-4 py-1.5 rounded text-xs font-bold bg-[#A84A2F] text-white"
+            : "px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]";
+        }
+      }
+
+      const { data: keys, error } = await db
+        .from("keys")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        setMsg("Error: " + error.message, true);
+        return;
+      }
+
+      const now = new Date();
+      let active = 0;
+      let expired = 0;
+
+      for (const row of keys || []) {
+        const isExp = row.expires_at && new Date(row.expires_at) < now;
+        if (isExp || !row.is_active) expired++;
+        else active++;
+      }
+
+      const totalEl = document.getElementById("statTotal");
+      const activeEl = document.getElementById("statActive");
+      const expiredEl = document.getElementById("statExpired");
+      if (totalEl) totalEl.textContent = String((keys || []).length);
+      if (activeEl) activeEl.textContent = String(active);
+      if (expiredEl) expiredEl.textContent = String(expired);
+
+      renderKeyList(keys);
     }
 
     loadData();
-
-    async function copyKey(keyCode, btn) {
-  try {
-    await navigator.clipboard.writeText(keyCode);
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = keyCode;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-  }
-
-  const oldText = btn.textContent;
-  btn.textContent = "Tersalin";
-  btn.disabled = true;
-  setTimeout(() => {
-    btn.textContent = oldText;
-    btn.disabled = false;
-  }, 1200);
-}
-
-async function resetHwid(id, btn) {
-  const oldText = btn.textContent;
-  btn.textContent = "Reset...";
-  btn.disabled = true;
-
-  const { error } = await db
-    .from("keys")
-    .update({ hwid: null })
-    .eq("id", id);
-
-  btn.disabled = false;
-
-  if (error) {
-    btn.textContent = oldText;
-    const msgEl = document.getElementById("msg");
-    if (msgEl) {
-      msgEl.textContent = "Gagal reset HWID (cek RLS UPDATE): " + error.message;
-    }
-    return;
-  }
-
-  btn.textContent = "HWID Reset";
-  await loadData();
-}
-
-function renderKeyList(keys) {
-  const listEl = document.getElementById("keyList");
-  if (!listEl) return;
-  listEl.innerHTML = "";
-
-  for (const row of keys || []) {
-    const expText = row.expires_at
-      ? new Date(row.expires_at).toLocaleDateString("id-ID")
-      : "Permanen";
-    const hwidLabel = row.hwid ? `HWID: ${row.hwid}` : "HWID: kosong";
-
-    const item = document.createElement("div");
-    item.className =
-      "flex items-center justify-between gap-2 border border-[#E5DDD3] rounded-lg p-3 bg-white";
-
-    const info = document.createElement("div");
-    info.className = "min-w-0";
-
-    const codeEl = document.createElement("div");
-    codeEl.className = "font-mono font-semibold text-sm text-[#2B2118] truncate";
-    codeEl.textContent = row.key_code || "";
-
-    const metaEl = document.createElement("div");
-    metaEl.className = "text-[11px] text-[#7A6B5E] truncate";
-    metaEl.textContent = `${row.product_name || "DIMZMOD"} • ${row.max_devices || 1} device • ${expText} • ${hwidLabel}`;
-
-    info.append(codeEl, metaEl);
-
-    const actions = document.createElement("div");
-    actions.className = "flex items-center gap-1.5 shrink-0";
-
-    const btnCopy = document.createElement("button");
-    btnCopy.type = "button";
-    btnCopy.textContent = "Salin";
-    btnCopy.className =
-      "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
-    btnCopy.addEventListener("click", () => copyKey(row.key_code, btnCopy));
-
-    const btnReset = document.createElement("button");
-    btnReset.type = "button";
-    btnReset.textContent = "Reset HWID";
-    btnReset.className =
-      "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
-    btnReset.addEventListener("click", () => resetHwid(row.id, btnReset));
-
-    const btnDel = document.createElement("button");
-    btnDel.type = "button";
-    btnDel.textContent = "Hapus";
-    btnDel.className = "px-2.5 py-1 rounded text-[#A84A2F] text-[11px] font-medium";
-    btnDel.addEventListener("click", () => deleteKey(row.id));
-
-    actions.append(btnCopy, btnReset, btnDel);
-    item.append(info, actions);
-    listEl.appendChild(item);
-  }
-}
-
-async function loadData() {
-  const { data: setting } = await db
-    .from("settings")
-    .select("*")
-    .eq("id", 1)
-    .single();
-
-  if (setting) {
+  </script>
+</body>
+</html>
+ (setting) {
     isMaint = Boolean(setting.maintenance_mode);
     const btn = document.getElementById("btnMaint");
     if (btn) {
@@ -313,6 +334,222 @@ async function deleteKey(id) {
 }
 
 loadData();
+    <script>
+    const SUPABASE_URL = "https://jwjooydjhwmelyvutjqo.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_C1itK7Yv8JOXl_RTFIs9og_Z7AFjkje";
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let isMaint = false;
+
+    function setMsg(text, isError = false) {
+      const msgEl = document.getElementById("msg");
+      if (!msgEl) return;
+      msgEl.textContent = text;
+      msgEl.className = isError
+        ? "text-xs text-center text-[#A84A2F]"
+        : "text-xs text-center text-[#1E6B3A]";
+    }
+
+    async function copyKey(keyCode, btn) {
+      try {
+        await navigator.clipboard.writeText(keyCode);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = keyCode;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+
+      const oldText = btn.textContent;
+      btn.textContent = "Tersalin";
+      btn.disabled = true;
+      setTimeout(() => {
+        btn.textContent = oldText;
+        btn.disabled = false;
+      }, 1200);
+    }
+
+    async function resetHwid(id, btn) {
+      const oldText = btn.textContent;
+      btn.textContent = "Reset...";
+      btn.disabled = true;
+
+      const { error } = await db.from("keys").update({ hwid: null }).eq("id", id);
+      btn.disabled = false;
+
+      if (error) {
+        btn.textContent = oldText;
+        setMsg("Gagal reset HWID (cek RLS UPDATE): " + error.message, true);
+        return;
+      }
+
+      btn.textContent = "HWID Reset";
+      await loadData();
+    }
+
+    async function toggleMaintenance() {
+      const { error } = await db
+        .from("settings")
+        .update({ maintenance_mode: !isMaint })
+        .eq("id", 1);
+
+      if (error) {
+        setMsg("Gagal ubah maintenance: " + error.message, true);
+        return;
+      }
+      await loadData();
+    }
+
+    async function createKey() {
+      const product = document.getElementById("product").value;
+      const days = parseInt(document.getElementById("duration").value, 10);
+      const maxDevices = parseInt(document.getElementById("maxDevices").value, 10);
+      const rand =
+        Math.random().toString(36).substring(2, 6).toUpperCase() +
+        "-" +
+        Math.random().toString(36).substring(2, 6).toUpperCase();
+      const keyCode = "DMZ-" + rand;
+
+      let expiresAt = null;
+      if (days > 0) {
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        expiresAt = d.toISOString();
+      }
+
+      const { error } = await db.from("keys").insert([{
+        key_code: keyCode,
+        product_name: product,
+        max_devices: maxDevices,
+        expires_at: expiresAt,
+        is_active: true
+      }]);
+
+      if (error) {
+        setMsg("Gagal: " + error.message, true);
+        return;
+      }
+
+      setMsg("Berhasil dibuat: " + keyCode, false);
+      await loadData();
+    }
+
+    async function deleteKey(id) {
+      const { error } = await db.from("keys").delete().eq("id", id);
+      if (error) {
+        setMsg("Gagal hapus key: " + error.message, true);
+        return;
+      }
+      await loadData();
+    }
+
+    function renderKeyList(keys) {
+      const listEl = document.getElementById("keyList");
+      if (!listEl) return;
+      listEl.innerHTML = "";
+
+      for (const row of keys || []) {
+        const expText = row.expires_at
+          ? new Date(row.expires_at).toLocaleDateString("id-ID")
+          : "Permanen";
+        const hwidLabel = row.hwid ? `HWID: ${row.hwid}` : "HWID: kosong";
+
+        const item = document.createElement("div");
+        item.className =
+          "flex items-center justify-between gap-2 border border-[#E5DDD3] rounded-lg p-3 bg-white";
+
+        const info = document.createElement("div");
+        info.className = "min-w-0";
+
+        const codeEl = document.createElement("div");
+        codeEl.className = "font-mono font-semibold text-sm text-[#2B2118] truncate";
+        codeEl.textContent = row.key_code || "";
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "text-[11px] text-[#7A6B5E] truncate";
+        metaEl.textContent = `${row.product_name || "DIMZMOD"} • ${row.max_devices || 1} device • ${expText} • ${hwidLabel}`;
+
+        info.append(codeEl, metaEl);
+
+        const actions = document.createElement("div");
+        actions.className = "flex items-center gap-1.5 shrink-0";
+
+        const btnCopy = document.createElement("button");
+        btnCopy.type = "button";
+        btnCopy.textContent = "Salin";
+        btnCopy.className = "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
+        btnCopy.addEventListener("click", () => copyKey(row.key_code, btnCopy));
+
+        const btnReset = document.createElement("button");
+        btnReset.type = "button";
+        btnReset.textContent = "Reset HWID";
+        btnReset.className = "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
+        btnReset.addEventListener("click", () => resetHwid(row.id, btnReset));
+
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.textContent = "Hapus";
+        btnDel.className = "px-2.5 py-1 rounded text-[#A84A2F] text-[11px] font-medium";
+        btnDel.addEventListener("click", () => deleteKey(row.id));
+
+        actions.append(btnCopy, btnReset, btnDel);
+        item.append(info, actions);
+        listEl.appendChild(item);
+      }
+    }
+
+    async function loadData() {
+      const { data: setting } = await db
+        .from("settings")
+        .select("*")
+        .eq("id", 1)
+        .single();
+
+      if (setting) {
+        isMaint = Boolean(setting.maintenance_mode);
+        const btn = document.getElementById("btnMaint");
+        if (btn) {
+          btn.textContent = isMaint ? "ON" : "OFF";
+          btn.className = isMaint
+            ? "px-4 py-1.5 rounded text-xs font-bold bg-[#A84A2F] text-white"
+            : "px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]";
+        }
+      }
+
+      const { data: keys, error } = await db
+        .from("keys")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        setMsg("Error: " + error.message, true);
+        return;
+      }
+
+      const now = new Date();
+      let active = 0;
+      let expired = 0;
+
+      for (const row of keys || []) {
+        const isExp = row.expires_at && new Date(row.expires_at) < now;
+        if (isExp || !row.is_active) expired++;
+        else active++;
+      }
+
+      const totalEl = document.getElementById("statTotal");
+      const activeEl = document.getElementById("statActive");
+      const expiredEl = document.getElementById("statExpired");
+      if (totalEl) totalEl.textContent = String((keys || []).length);
+      if (activeEl) activeEl.textContent = String(active);
+      if (expiredEl) expiredEl.textContent = String(expired);
+
+      renderKeyList(keys);
+    }
+
+    loadData();
   </script>
 </body>
 </html>
