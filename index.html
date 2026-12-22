@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DIMZMOD Key Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-[#FAF7F2] text-[#2B2118] min-h-screen p-4 font-sans">
+  <div class="max-w-md mx-auto space-y-4">
+    <div class="flex items-center justify-between border-b border-[#E5DDD3] pb-3">
+      <div>
+        <h1 class="text-xl font-bold text-[#A84A2F]">DIMZMOD.</h1>
+        <p class="text-xs text-[#7A6B5E] tracking-widest uppercase">Key Manager</p>
+      </div>
+      <span id="statusBadge" class="text-xs px-2 py-1 rounded bg-[#E8F3EC] text-[#1E6B3A]">Online</span>
+    </div>
+
+    <div class="grid grid-cols-3 gap-2">
+      <div class="bg-white border border-[#E5DDD3] rounded-lg p-3">
+        <p class="text-[10px] uppercase text-[#7A6B5E]">Total Key</p>
+        <p id="statTotal" class="text-xl font-bold">0</p>
+      </div>
+      <div class="bg-white border border-[#E5DDD3] rounded-lg p-3">
+        <p class="text-[10px] uppercase text-[#7A6B5E]">Aktif</p>
+        <p id="statActive" class="text-xl font-bold text-[#1E6B3A]">0</p>
+      </div>
+      <div class="bg-white border border-[#E5DDD3] rounded-lg p-3">
+        <p class="text-[10px] uppercase text-[#7A6B5E]">Expired</p>
+        <p id="statExpired" class="text-xl font-bold text-[#A84A2F]">0</p>
+      </div>
+    </div>
+
+    <div class="bg-white border border-[#E5DDD3] rounded-lg p-4 flex items-center justify-between">
+      <div>
+        <p class="text-sm font-semibold">Mode Maintenance</p>
+        <p class="text-xs text-[#7A6B5E]">Halaman Get Key & verifikasi</p>
+      </div>
+      <button id="btnMaint" onclick="toggleMaintenance()" class="px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]">OFF</button>
+    </div>
+
+    <div class="bg-white border border-[#E5DDD3] rounded-lg p-4 space-y-3">
+      <p class="text-sm font-semibold">Buat Key Lisensi</p>
+      <select id="product" class="w-full border border-[#E5DDD3] rounded p-2 text-sm bg-[#FAF7F2]">
+        <option value="DIMZMOD">DIMZMOD</option>
+      </select>
+      <div class="grid grid-cols-2 gap-2">
+        <select id="duration" class="border border-[#E5DDD3] rounded p-2 text-sm bg-[#FAF7F2]">
+          <option value="1">1 Hari</option>
+          <option value="7">7 Hari</option>
+          <option value="30" selected>30 Hari</option>
+          <option value="0">Permanen</option>
+        </select>
+        <select id="maxDevices" class="border border-[#E5DDD3] rounded p-2 text-sm bg-[#FAF7F2]">
+          <option value="1">1 Perangkat</option>
+          <option value="2">2 Perangkat</option>
+          <option value="5">5 Perangkat</option>
+        </select>
+      </div>
+      <button onclick="createKey()" class="w-full bg-[#A84A2F] text-white font-semibold py-2.5 rounded text-sm hover:opacity-90">+ Buat Key Baru</button>
+      <p id="msg" class="text-xs text-center text-[#1E6B3A]"></p>
+    </div>
+
+    <div class="bg-white border border-[#E5DDD3] rounded-lg p-4 space-y-2">
+      <p class="text-sm font-semibold">Daftar Key</p>
+      <div id="keyList" class="space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://jwjooydjhwmelyvutjqo.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_C1itK7Yv8JOXl_RTFIs9og_Z7AFjkje";
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let isMaint = false;
+
+    async function loadData() {
+      const { data: setting } = await db.from('settings').select('*').eq('id', 1).single();
+      if (setting) {
+        isMaint = setting.maintenance_mode;
+        const btn = document.getElementById('btnMaint');
+        btn.textContent = isMaint ? 'ON' : 'OFF';
+        btn.className = isMaint
+          ? 'px-4 py-1.5 rounded text-xs font-bold bg-[#A84A2F] text-white'
+          : 'px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]';
+      }
+
+      const { data: keys, error } = await db.from('keys').select('*').order('created_at', { ascending: false });
+      if (error) {
+        document.getElementById('msg').textContent = 'Error: ' + error.message;
+        return;
+      }
+
+      const now = new Date();
+      let active = 0, expired = 0;
+      const listEl = document.getElementById('keyList');
+      listEl.innerHTML = '';
+
+      keys.forEach(k => {
+        const isExp = k.expires_at && new Date(k.expires_at) < now;
+        if (isExp || !k.is_active) expired++; else active++;
+        listEl.innerHTML += `
+          <div class="border border-[#E5DDD3] rounded p-2.5 flex justify-between items-center bg-[#FAF7F2]">
+            <div>
+              <p class="font-mono font-bold text-[#2B2118]">${k.key_code}</p>
+              <p class="text-[10px] text-[#7A6B5E]">${k.product_name} • ${k.max_devices} device • ${k.expires_at ? new Date(k.expires_at).toLocaleDateString('id-ID') : 'Permanen'}</p>
+            </div>
+            <button onclick="deleteKey(${k.id})" class="text-[#A84A2F] font-semibold px-2 py-1">Hapus</button>
+          </div>
+        `;
+      });
+
+      document.getElementById('statTotal').textContent = keys.length;
+      document.getElementById('statActive').textContent = active;
+      document.getElementById('statExpired').textContent = expired;
+    }
+
+    async function toggleMaintenance() {
+      await db.from('settings').update({ maintenance_mode: !isMaint }).eq('id', 1);
+      loadData();
+    }
+
+    async function createKey() {
+      const product = document.getElementById('product').value;
+      const days = parseInt(document.getElementById('duration').value);
+      const maxDevices = parseInt(document.getElementById('maxDevices').value);
+      const rand = Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+      const keyCode = 'DMZ-' + rand;
+
+      let expiresAt = null;
+      if (days > 0) {
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        expiresAt = d.toISOString();
+      }
+
+      const { error } = await db.from('keys').insert([{
+        key_code: keyCode,
+        product_name: product,
+        max_devices: maxDevices,
+        expires_at: expiresAt,
+        is_active: true
+      }]);
+
+      document.getElementById('msg').textContent = error ? 'Gagal: ' + error.message : 'Berhasil dibuat: ' + keyCode;
+      if (!error) loadData();
+    }
+
+    async function deleteKey(id) {
+      await db.from('keys').delete().eq('id', id);
+      loadData();
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
