@@ -135,18 +135,16 @@
       </div>
     </div>
 
-    <!-- Gate Login Key Admin -->
     <section id="loginView" class="card">
       <div class="section-title">Login Admin Key</div>
       <div class="maint-sub">Masukkan Key Admin untuk membuka dashboard MillsPanel.</div>
       <form id="loginForm" style="margin-top:12px">
-        <input id="adminKeyInput" type="password" placeholder="Masukkan Key Admin (contoh: MILLS-ADMIN-2026)" autocomplete="off" required />
+        <input id="adminKeyInput" type="password" placeholder="Masukkan Key Admin" autocomplete="off" required />
         <button class="btn-primary" type="submit">Masuk ke MillsPanel</button>
         <div id="loginError" class="err"></div>
       </form>
     </section>
 
-    <!-- Dashboard Utama -->
     <main id="dashboardView" class="hidden">
       <div class="stats">
         <div class="card" style="margin-bottom:0">
@@ -194,6 +192,7 @@
         </div>
         <button id="createKeyBtn" class="btn-primary" type="button">+ Buat Key Baru</button>
         <div id="createMsg" class="msg"></div>
+        <div id="createErr" class="err"></div>
       </div>
 
       <div class="card">
@@ -204,191 +203,186 @@
   </div>
 
   <script>
-    // Ganti sesuai Key Admin yang kamu inginkan (atau hubungkan ke endpoint auth server milikmu)
-    const ADMIN_KEY_HASH_FALLBACK = "MILLS-ADMIN-2026";
-    const AUTH_STORAGE = "millspanel_admin_authed_v1";
-    const KEYS_STORAGE = "millspanel_keys_v1";
-    const MAINT_STORAGE = "millspanel_maint_v1";
+    const ADMIN_FN_URL = "https://jwjooydjhwmelyvutjqo.supabase.co/functions/v1/admin-keys";
+    const PUBLISHABLE_KEY = "sb_publishable_C1itK7Yv8JOXl_RTFIs9og_Z7AFjkje";
+    const ADMIN_SESSION_KEY = "millspanel_admin_key";
 
     const loginView = document.getElementById("loginView");
     const dashboardView = document.getElementById("dashboardView");
     const logoutBtn = document.getElementById("logoutBtn");
     const loginError = document.getElementById("loginError");
+    const createMsg = document.getElementById("createMsg");
+    const createErr = document.getElementById("createErr");
 
-    function loadKeys() {
-      try { return JSON.parse(localStorage.getItem(KEYS_STORAGE) || "[]"); }
-      catch { return []; }
-    }
-    function saveKeys(list) {
-      localStorage.setItem(KEYS_STORAGE, JSON.stringify(list));
-    }
-    function isExpired(ts) {
-      return Date.now() > ts;
-    }
-    function randomCode(len = 4) {
-      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-      return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
-    }
-    function formatDateId(ts) {
-      const d = new Date(ts);
-      return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+    let cachedKeys = [];
+    let cachedMaint = false;
+
+    async function adminRequest(payload, overrideKey = null) {
+      const adminKey = overrideKey ?? sessionStorage.getItem(ADMIN_SESSION_KEY) ?? "";
+      const res = await fetch(ADMIN_FN_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${PUBLISHABLE_KEY}`,
+          "x-admin-key": adminKey,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.code || data.error || `HTTP ${res.status}`);
+      }
+      return data;
     }
 
     function setAuthState(authed) {
       if (authed) {
-        sessionStorage.setItem(AUTH_STORAGE, "1");
         loginView.classList.add("hidden");
         dashboardView.classList.remove("hidden");
         logoutBtn.classList.remove("hidden");
-        renderDashboard();
       } else {
-        sessionStorage.removeItem(AUTH_STORAGE);
+        sessionStorage.removeItem(ADMIN_SESSION_KEY);
         dashboardView.classList.add("hidden");
         logoutBtn.classList.add("hidden");
         loginView.classList.remove("hidden");
       }
     }
 
-    document.getElementById("loginForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const entered = document.getElementById("adminKeyInput").value.trim();
-      if (entered === ADMIN_KEY_HASH_FALLBACK) {
-        loginError.textContent = "";
-        document.getElementById("adminKeyInput").value = "";
-        setAuthState(true);
-      } else {
-        loginError.textContent = "Key Admin salah.";
-      }
-    });
+    function isExpired(iso) {
+      const ts = Date.parse(iso);
+      return Number.isFinite(ts) && Date.now() > ts;
+    }
 
-    logoutBtn.addEventListener("click", () => setAuthState(false));
+    function formatDateId(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "-";
+      return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+    }
+
+    function randomCode(len = 4) {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    }
 
     function renderDashboard() {
-      const keys = loadKeys();
-      const maint = localStorage.getItem(MAINT_STORAGE) === "1";
-
       const maintBtn = document.getElementById("maintBtn");
-      maintBtn.textContent = maint ? "ON" : "OFF";
-      maintBtn.classList.toggle("on", maint);
+      maintBtn.textContent = cachedMaint ? "ON" : "OFF";
+      maintBtn.classList.toggle("on", cachedMaint);
 
-      const expiredCount = keys.filter(k => isExpired(k.expiresAt)).length;
-      document.getElementById("statTotal").textContent = keys.length;
-      document.getElementById("statActive").textContent = keys.length - expiredCount;
+      const expiredCount = cachedKeys.filter(k => isExpired(k.expires_at)).length;
+      document.getElementById("statTotal").textContent = cachedKeys.length;
+      document.getElementById("statActive").textContent = cachedKeys.length - expiredCount;
       document.getElementById("statExpired").textContent = expiredCount;
 
       const listEl = document.getElementById("keyList");
-      if (!keys.length) {
+      if (!cachedKeys.length) {
         listEl.innerHTML = '<div class="maint-sub">Belum ada key lisensi.</div>';
         return;
       }
 
-      listEl.innerHTML = keys.map((k, i) => `
+      listEl.innerHTML = cachedKeys.map((k) => `
         <div class="key-item">
           <div>
             <div class="key-code">${k.key}</div>
-            <div class="key-meta">${k.product} • ${k.devices} device • ${formatDateId(k.expiresAt)} • HWID: ${k.hwid || "-"}</div>
+            <div class="key-meta">${k.product || "DIMZMOD"} • ${k.devices || 1} device • ${formatDateId(k.expires_at)} • HWID: ${k.hwid || "-"}</div>
           </div>
           <div class="key-actions">
             <button class="small-btn" type="button" onclick="copyKey('${k.key}')">Salin</button>
-            <button class="small-btn" type="button" onclick="resetHwid(${i})">Reset HWID</button>
-            <button class="small-btn danger-text" type="button" onclick="deleteKey(${i})">Hapus</button>
+            <button class="small-btn" type="button" onclick="resetHwid('${k.key}')">Reset HWID</button>
+            <button class="small-btn danger-text" type="button" onclick="deleteKey('${k.key}')">Hapus</button>
           </div>
         </div>
       `).join("");
     }
 
-    document.getElementById("maintBtn").addEventListener("click", () => {
-      const next = localStorage.getItem(MAINT_STORAGE) === "1" ? "0" : "1";
-      localStorage.setItem(MAINT_STORAGE, next);
+    async function syncDashboard() {
+      const data = await adminRequest({ action: "list" });
+      cachedKeys = Array.isArray(data.keys) ? data.keys : [];
+      cachedMaint = Boolean(data.maintenance);
       renderDashboard();
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const entered = document.getElementById("adminKeyInput").value.trim();
+      loginError.textContent = "Memeriksa...";
+      try {
+        await adminRequest({ action: "login" }, entered);
+        sessionStorage.setItem(ADMIN_SESSION_KEY, entered);
+        document.getElementById("adminKeyInput").value = "";
+        loginError.textContent = "";
+        setAuthState(true);
+        await syncDashboard();
+      } catch (err) {
+        setAuthState(false);
+        loginError.textContent = `Login gagal: ${err.message}`;
+      }
     });
 
-    document.getElementById("createKeyBtn").addEventListener("click", () => {
+    logoutBtn.addEventListener("click", () => {
+      cachedKeys = [];
+      cachedMaint = false;
+      setAuthState(false);
+    });
+
+    document.getElementById("maintBtn").addEventListener("click", async () => {
+      createErr.textContent = "";
+      try {
+        const next = !cachedMaint;
+        await adminRequest({ action: "maintenance", maintenance: next });
+        cachedMaint = next;
+        renderDashboard();
+      } catch (err) {
+        createErr.textContent = `Gagal ubah maintenance: ${err.message}`;
+      }
+    });
+
+    document.getElementById("createKeyBtn").addEventListener("click", async () => {
+      createMsg.textContent = "";
+      createErr.textContent = "";
       const product = document.getElementById("productSelect").value;
       const days = Number(document.getElementById("durationSelect").value || 30);
       const devices = Number(document.getElementById("deviceSelect").value || 1);
       const key = `DMZ-${randomCode(4)}-${randomCode(4)}`;
 
-      const keys = loadKeys();
-      keys.unshift({
-        key,
-        product,
-        devices,
-        hwid: "",
-        expiresAt: Date.now() + days * 86400000
-      });
-      saveKeys(keys);
-      document.getElementById("createMsg").textContent = `Berhasil dibuat: ${key}`;
-      renderDashboard();
+      try {
+        await adminRequest({ action: "create", key, product, days, devices });
+        createMsg.textContent = `Berhasil dibuat: ${key}`;
+        await syncDashboard();
+      } catch (err) {
+        createErr.textContent = `Gagal buat key: ${err.message}`;
+      }
     });
 
     window.copyKey = (key) => navigator.clipboard?.writeText(key);
-    window.resetHwid = (idx) => {
-      const keys = loadKeys();
-      if (!keys[idx]) return;
-      keys[idx].hwid = "";
-      saveKeys(keys);
-      renderDashboard();
-    };
-    window.deleteKey = (idx) => {
-      const keys = loadKeys();
-      keys.splice(idx, 1);
-      saveKeys(keys);
-      renderDashboard();
+
+    window.resetHwid = async (key) => {
+      createErr.textContent = "";
+      try {
+        await adminRequest({ action: "reset_hwid", key });
+        await syncDashboard();
+      } catch (err) {
+        createErr.textContent = `Gagal reset HWID: ${err.message}`;
+      }
     };
 
-    if (sessionStorage.getItem(AUTH_STORAGE) === "1") {
+    window.deleteKey = async (key) => {
+      createErr.textContent = "";
+      try {
+        await adminRequest({ action: "delete", key });
+        await syncDashboard();
+      } catch (err) {
+        createErr.textContent = `Gagal hapus key: ${err.message}`;
+      }
+    };
+
+    if (sessionStorage.getItem(ADMIN_SESSION_KEY)) {
       setAuthState(true);
+      syncDashboard().catch(() => setAuthState(false));
     } else {
       setAuthState(false);
     }
-  </script>
-</body>
-</html>
-nst activeEl = document.getElementById("statActive");
-      const expiredEl = document.getElementById("statExpired");
-      if (totalEl) totalEl.textContent = String((keys || []).length);
-      if (activeEl) activeEl.textContent = String(active);
-      if (expiredEl) expiredEl.textContent = String(expired);
-
-      renderKeyList(keys);
-    }
-    
-  async function resetHwid(id, btn) {
-  const oldText = btn.textContent;
-  btn.textContent = "Reset...";
-  btn.disabled = true;
-
-  try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/reset-hwid`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
-      body: JSON.stringify({ id }),
-    });
-
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok || !payload.ok) {
-      btn.textContent = oldText;
-      btn.disabled = false;
-      setMsg("Gagal reset HWID: " + (payload.error || `HTTP ${res.status}`), true);
-      return;
-    }
-
-    btn.textContent = "HWID Reset";
-    btn.disabled = false;
-    await loadData();
-  } catch (err) {
-    btn.textContent = oldText;
-    btn.disabled = false;
-    setMsg("Gagal reset HWID: " + err.message, true);
-  }
-}
-
-    loadData();
   </script>
 </body>
 </html>
