@@ -3,277 +3,349 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DIMZMOD Key Manager</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <title>MillsPanel — Key Manager</title>
+  <style>
+    :root {
+      --bg: #f6f3ee;
+      --card: #ffffff;
+      --border: #e5ded3;
+      --text: #221f1c;
+      --muted: #6f685f;
+      --brand: #b4532a;
+      --brand-hover: #97421e;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --bad: #dc2626;
+      --bad-bg: #fee2e2;
+      --pill: #efeae2;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 18px;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; }
+    .welcome {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--brand);
+      letter-spacing: .04em;
+      margin-bottom: 4px;
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .brand-title { font-size: 24px; font-weight: 800; line-height: 1.1; }
+    .brand-sub { font-size: 12px; letter-spacing: .12em; color: var(--muted); margin-top: 3px; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .status-pill {
+      background: var(--ok-bg);
+      color: var(--ok);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .stat-val { font-size: 26px; font-weight: 800; margin-top: 6px; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .maint-sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .pill-btn {
+      border: none;
+      background: var(--pill);
+      color: var(--text);
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .pill-btn.on { background: var(--bad-bg); color: var(--bad); }
+    .section-title { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    input, select, button {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .btn-primary {
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    .btn-primary:hover { background: var(--brand-hover); }
+    .msg { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--ok); }
+    .err { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--bad); }
+    .key-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 10px;
+      background: #fcfbf9;
+    }
+    .key-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 14px; }
+    .key-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .key-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .small-btn { width: auto; padding: 7px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .danger-text { color: var(--bad); border-color: #fecaca; background: #fff5f5; }
+    .logout-btn { width: auto; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .hidden { display: none; }
+    @media (max-width: 560px) {
+      .stats { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .key-item { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
 </head>
-<body class="bg-[#FAF7F2] text-[#2B2118] min-h-screen p-4 font-sans">
-  <div class="max-w-md mx-auto space-y-4">
-    <div class="flex items-center justify-between border-b border-[#E5DDD3] pb-3">
+<body>
+  <div class="wrap">
+    <div class="welcome">Wellcome Mills</div>
+    <div class="top">
       <div>
-        <h1 class="text-xl font-bold text-[#A84A2F]">DIMZMOD.</h1>
-        <p class="text-xs text-[#7A6B5E] tracking-widest uppercase">Key Manager</p>
+        <div class="brand-title">MillsPanel.</div>
+        <div class="brand-sub">KEY MANAGER</div>
       </div>
-      <span id="statusBadge" class="text-xs px-2 py-1 rounded bg-[#E8F3EC] text-[#1E6B3A]">Online</span>
-    </div>
-
-    <div class="grid grid-cols-3 gap-2">
-      <div class="bg-white border border-[#E5DDD3] rounded-lg p-3">
-        <p class="text-[10px] uppercase text-[#7A6B5E]">Total Key</p>
-        <p id="statTotal" class="text-xl font-bold">0</p>
-      </div>
-      <div class="bg-white border border-[#E5DDD3] rounded-lg p-3">
-        <p class="text-[10px] uppercase text-[#7A6B5E]">Aktif</p>
-        <p id="statActive" class="text-xl font-bold text-[#1E6B3A]">0</p>
-      </div>
-      <div class="bg-white border border-[#E5DDD3] rounded-lg p-3">
-        <p class="text-[10px] uppercase text-[#7A6B5E]">Expired</p>
-        <p id="statExpired" class="text-xl font-bold text-[#A84A2F]">0</p>
+      <div class="top-actions">
+        <span class="status-pill">Online</span>
+        <button id="logoutBtn" class="logout-btn hidden" type="button">Keluar</button>
       </div>
     </div>
 
-    <div class="bg-white border border-[#E5DDD3] rounded-lg p-4 flex items-center justify-between">
-      <div>
-        <p class="text-sm font-semibold">Mode Maintenance</p>
-        <p class="text-xs text-[#7A6B5E]">Halaman Get Key &amp; verifikasi</p>
-      </div>
-      <button id="btnMaint" type="button" onclick="toggleMaintenance()" class="px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]">OFF</button>
-    </div>
+    <!-- Gate Login Key Admin -->
+    <section id="loginView" class="card">
+      <div class="section-title">Login Admin Key</div>
+      <div class="maint-sub">Masukkan Key Admin untuk membuka dashboard MillsPanel.</div>
+      <form id="loginForm" style="margin-top:12px">
+        <input id="adminKeyInput" type="password" placeholder="Masukkan Key Admin (contoh: MILLS-ADMIN-2026)" autocomplete="off" required />
+        <button class="btn-primary" type="submit">Masuk ke MillsPanel</button>
+        <div id="loginError" class="err"></div>
+      </form>
+    </section>
 
-    <div class="bg-white border border-[#E5DDD3] rounded-lg p-4 space-y-3">
-      <p class="text-sm font-semibold">Buat Key Lisensi</p>
-      <select id="product" class="w-full border border-[#E5DDD3] rounded p-2 text-sm bg-[#FAF7F2]">
-        <option value="DIMZMOD">DIMZMOD</option>
-      </select>
-      <div class="grid grid-cols-2 gap-2">
-        <select id="duration" class="border border-[#E5DDD3] rounded p-2 text-sm bg-[#FAF7F2]">
-          <option value="1">1 Hari</option>
-          <option value="7">7 Hari</option>
-          <option value="30" selected>30 Hari</option>
-          <option value="0">Permanen</option>
+    <!-- Dashboard Utama -->
+    <main id="dashboardView" class="hidden">
+      <div class="stats">
+        <div class="card" style="margin-bottom:0">
+          <div class="stat-label">TOTAL KEY</div>
+          <div id="statTotal" class="stat-val">0</div>
+        </div>
+        <div class="card" style="margin-bottom:0">
+          <div class="stat-label">AKTIF</div>
+          <div id="statActive" class="stat-val" style="color:var(--ok)">0</div>
+        </div>
+        <div class="card" style="margin-bottom:0">
+          <div class="stat-label">EXPIRED</div>
+          <div id="statExpired" class="stat-val" style="color:var(--bad)">0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <div style="font-weight:700">Mode Maintenance</div>
+            <div class="maint-sub">Halaman Get Key &amp; verifikasi</div>
+          </div>
+          <button id="maintBtn" class="pill-btn" type="button">OFF</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Buat Key Lisensi</div>
+        <select id="productSelect">
+          <option value="DIMZMOD" selected>DIMZMOD</option>
+          <option value="MILLSPANEL">MILLSPANEL</option>
         </select>
-        <select id="maxDevices" class="border border-[#E5DDD3] rounded p-2 text-sm bg-[#FAF7F2]">
-          <option value="1">1 Perangkat</option>
-          <option value="2">2 Perangkat</option>
-          <option value="5">5 Perangkat</option>
-        </select>
+        <div class="grid-2">
+          <select id="durationSelect">
+            <option value="1">1 Hari</option>
+            <option value="7">7 Hari</option>
+            <option value="30" selected>30 Hari</option>
+            <option value="99999">Permanent</option>
+          </select>
+          <select id="deviceSelect">
+            <option value="1" selected>1 Perangkat</option>
+            <option value="2">2 Perangkat</option>
+            <option value="5">5 Perangkat</option>
+          </select>
+        </div>
+        <button id="createKeyBtn" class="btn-primary" type="button">+ Buat Key Baru</button>
+        <div id="createMsg" class="msg"></div>
       </div>
-      <button type="button" onclick="createKey()" class="w-full bg-[#A84A2F] text-white font-semibold py-2.5 rounded text-sm hover:opacity-90">+ Buat Key Baru</button>
-      <p id="msg" class="text-xs text-center text-[#1E6B3A]"></p>
-    </div>
 
-    <div class="bg-white border border-[#E5DDD3] rounded-lg p-4 space-y-2">
-      <p class="text-sm font-semibold">Daftar Key</p>
-      <div id="keyList" class="space-y-2 text-xs"></div>
-    </div>
+      <div class="card">
+        <div class="section-title">Daftar Key</div>
+        <div id="keyList"></div>
+      </div>
+    </main>
   </div>
 
   <script>
-    const SUPABASE_URL = "https://jwjooydjhwmelyvutjqo.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_C1itK7Yv8JOXl_RTFIs9og_Z7AFjkje";
-    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    let isMaint = false;
+    // Ganti sesuai Key Admin yang kamu inginkan (atau hubungkan ke endpoint auth server milikmu)
+    const ADMIN_KEY_HASH_FALLBACK = "MILLS-ADMIN-2026";
+    const AUTH_STORAGE = "millspanel_admin_authed_v1";
+    const KEYS_STORAGE = "millspanel_keys_v1";
+    const MAINT_STORAGE = "millspanel_maint_v1";
 
-    function setMsg(text, isError = false) {
-      const msgEl = document.getElementById("msg");
-      if (!msgEl) return;
-      msgEl.textContent = text;
-      msgEl.className = isError
-        ? "text-xs text-center text-[#A84A2F]"
-        : "text-xs text-center text-[#1E6B3A]";
+    const loginView = document.getElementById("loginView");
+    const dashboardView = document.getElementById("dashboardView");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const loginError = document.getElementById("loginError");
+
+    function loadKeys() {
+      try { return JSON.parse(localStorage.getItem(KEYS_STORAGE) || "[]"); }
+      catch { return []; }
+    }
+    function saveKeys(list) {
+      localStorage.setItem(KEYS_STORAGE, JSON.stringify(list));
+    }
+    function isExpired(ts) {
+      return Date.now() > ts;
+    }
+    function randomCode(len = 4) {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    }
+    function formatDateId(ts) {
+      const d = new Date(ts);
+      return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
     }
 
-    async function copyKey(keyCode, btn) {
-      try {
-        await navigator.clipboard.writeText(keyCode);
-      } catch {
-        const ta = document.createElement("textarea");
-        ta.value = keyCode;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        ta.remove();
+    function setAuthState(authed) {
+      if (authed) {
+        sessionStorage.setItem(AUTH_STORAGE, "1");
+        loginView.classList.add("hidden");
+        dashboardView.classList.remove("hidden");
+        logoutBtn.classList.remove("hidden");
+        renderDashboard();
+      } else {
+        sessionStorage.removeItem(AUTH_STORAGE);
+        dashboardView.classList.add("hidden");
+        logoutBtn.classList.add("hidden");
+        loginView.classList.remove("hidden");
       }
-
-      const oldText = btn.textContent;
-      btn.textContent = "Tersalin";
-      btn.disabled = true;
-      setTimeout(() => {
-        btn.textContent = oldText;
-        btn.disabled = false;
-      }, 1200);
     }
 
-    async function resetHwid(id, btn) {
-      const oldText = btn.textContent;
-      btn.textContent = "Reset...";
-      btn.disabled = true;
-
-      const { error } = await db.from("keys").update({ hwid: null }).eq("id", id);
-      btn.disabled = false;
-
-      if (error) {
-        btn.textContent = oldText;
-        setMsg("Gagal reset HWID (cek RLS UPDATE): " + error.message, true);
-        return;
+    document.getElementById("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const entered = document.getElementById("adminKeyInput").value.trim();
+      if (entered === ADMIN_KEY_HASH_FALLBACK) {
+        loginError.textContent = "";
+        document.getElementById("adminKeyInput").value = "";
+        setAuthState(true);
+      } else {
+        loginError.textContent = "Key Admin salah.";
       }
+    });
 
-      btn.textContent = "HWID Reset";
-      await loadData();
-    }
+    logoutBtn.addEventListener("click", () => setAuthState(false));
 
-    async function toggleMaintenance() {
-      const { error } = await db
-        .from("settings")
-        .update({ maintenance_mode: !isMaint })
-        .eq("id", 1);
+    function renderDashboard() {
+      const keys = loadKeys();
+      const maint = localStorage.getItem(MAINT_STORAGE) === "1";
 
-      if (error) {
-        setMsg("Gagal ubah maintenance: " + error.message, true);
-        return;
-      }
-      await loadData();
-    }
+      const maintBtn = document.getElementById("maintBtn");
+      maintBtn.textContent = maint ? "ON" : "OFF";
+      maintBtn.classList.toggle("on", maint);
 
-    async function createKey() {
-      const product = document.getElementById("product").value;
-      const days = parseInt(document.getElementById("duration").value, 10);
-      const maxDevices = parseInt(document.getElementById("maxDevices").value, 10);
-      const rand =
-        Math.random().toString(36).substring(2, 6).toUpperCase() +
-        "-" +
-        Math.random().toString(36).substring(2, 6).toUpperCase();
-      const keyCode = "DMZ-" + rand;
+      const expiredCount = keys.filter(k => isExpired(k.expiresAt)).length;
+      document.getElementById("statTotal").textContent = keys.length;
+      document.getElementById("statActive").textContent = keys.length - expiredCount;
+      document.getElementById("statExpired").textContent = expiredCount;
 
-      let expiresAt = null;
-      if (days > 0) {
-        const d = new Date();
-        d.setDate(d.getDate() + days);
-        expiresAt = d.toISOString();
-      }
-
-      const { error } = await db.from("keys").insert([{
-        key_code: keyCode,
-        product_name: product,
-        max_devices: maxDevices,
-        expires_at: expiresAt,
-        is_active: true
-      }]);
-
-      if (error) {
-        setMsg("Gagal: " + error.message, true);
-        return;
-      }
-
-      setMsg("Berhasil dibuat: " + keyCode, false);
-      await loadData();
-    }
-
-    async function deleteKey(id) {
-      const { error } = await db.from("keys").delete().eq("id", id);
-      if (error) {
-        setMsg("Gagal hapus key: " + error.message, true);
-        return;
-      }
-      await loadData();
-    }
-
-    function renderKeyList(keys) {
       const listEl = document.getElementById("keyList");
-      if (!listEl) return;
-      listEl.innerHTML = "";
-
-      for (const row of keys || []) {
-        const expText = row.expires_at
-          ? new Date(row.expires_at).toLocaleDateString("id-ID")
-          : "Permanen";
-        const hwidLabel = row.hwid ? `HWID: ${row.hwid}` : "HWID: kosong";
-
-        const item = document.createElement("div");
-        item.className = "flex items-center justify-between gap-2 border border-[#E5DDD3] rounded-lg p-3 bg-white";
-
-        const info = document.createElement("div");
-        info.className = "min-w-0";
-
-        const codeEl = document.createElement("div");
-        codeEl.className = "font-mono font-semibold text-sm text-[#2B2118] truncate";
-        codeEl.textContent = row.key_code || "";
-
-        const metaEl = document.createElement("div");
-        metaEl.className = "text-[11px] text-[#7A6B5E] truncate";
-        metaEl.textContent = `${row.product_name || "DIMZMOD"} • ${row.max_devices || 1} device • ${expText} • ${hwidLabel}`;
-
-        info.append(codeEl, metaEl);
-
-        const actions = document.createElement("div");
-        actions.className = "flex items-center gap-1.5 shrink-0";
-
-        const btnCopy = document.createElement("button");
-        btnCopy.type = "button";
-        btnCopy.textContent = "Salin";
-        btnCopy.className = "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
-        btnCopy.addEventListener("click", () => copyKey(row.key_code, btnCopy));
-
-        const btnReset = document.createElement("button");
-        btnReset.type = "button";
-        btnReset.textContent = "Reset HWID";
-        btnReset.className = "px-2.5 py-1 rounded border border-[#D8CFC4] text-[#2B2118] text-[11px] font-medium";
-        btnReset.addEventListener("click", () => resetHwid(row.id, btnReset));
-
-        const btnDel = document.createElement("button");
-        btnDel.type = "button";
-        btnDel.textContent = "Hapus";
-        btnDel.className = "px-2.5 py-1 rounded text-[#A84A2F] text-[11px] font-medium";
-        btnDel.addEventListener("click", () => deleteKey(row.id));
-
-        actions.append(btnCopy, btnReset, btnDel);
-        item.append(info, actions);
-        listEl.appendChild(item);
-      }
-    }
-
-    async function loadData() {
-      const { data: setting } = await db
-        .from("settings")
-        .select("*")
-        .eq("id", 1)
-        .single();
-
-      if (setting) {
-        isMaint = Boolean(setting.maintenance_mode);
-        const btn = document.getElementById("btnMaint");
-        if (btn) {
-          btn.textContent = isMaint ? "ON" : "OFF";
-          btn.className = isMaint
-            ? "px-4 py-1.5 rounded text-xs font-bold bg-[#A84A2F] text-white"
-            : "px-4 py-1.5 rounded text-xs font-bold bg-[#E5DDD3] text-[#2B2118]";
-        }
-      }
-
-      const { data: keys, error } = await db
-        .from("keys")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        setMsg("Error: " + error.message, true);
+      if (!keys.length) {
+        listEl.innerHTML = '<div class="maint-sub">Belum ada key lisensi.</div>';
         return;
       }
 
-      const now = new Date();
-      let active = 0;
-      let expired = 0;
+      listEl.innerHTML = keys.map((k, i) => `
+        <div class="key-item">
+          <div>
+            <div class="key-code">${k.key}</div>
+            <div class="key-meta">${k.product} • ${k.devices} device • ${formatDateId(k.expiresAt)} • HWID: ${k.hwid || "-"}</div>
+          </div>
+          <div class="key-actions">
+            <button class="small-btn" type="button" onclick="copyKey('${k.key}')">Salin</button>
+            <button class="small-btn" type="button" onclick="resetHwid(${i})">Reset HWID</button>
+            <button class="small-btn danger-text" type="button" onclick="deleteKey(${i})">Hapus</button>
+          </div>
+        </div>
+      `).join("");
+    }
 
-      for (const row of keys || []) {
-        const isExp = row.expires_at && new Date(row.expires_at) < now;
-        if (isExp || !row.is_active) expired++;
-        else active++;
-      }
+    document.getElementById("maintBtn").addEventListener("click", () => {
+      const next = localStorage.getItem(MAINT_STORAGE) === "1" ? "0" : "1";
+      localStorage.setItem(MAINT_STORAGE, next);
+      renderDashboard();
+    });
 
-      const totalEl = document.getElementById("statTotal");
-      const activeEl = document.getElementById("statActive");
+    document.getElementById("createKeyBtn").addEventListener("click", () => {
+      const product = document.getElementById("productSelect").value;
+      const days = Number(document.getElementById("durationSelect").value || 30);
+      const devices = Number(document.getElementById("deviceSelect").value || 1);
+      const key = `DMZ-${randomCode(4)}-${randomCode(4)}`;
+
+      const keys = loadKeys();
+      keys.unshift({
+        key,
+        product,
+        devices,
+        hwid: "",
+        expiresAt: Date.now() + days * 86400000
+      });
+      saveKeys(keys);
+      document.getElementById("createMsg").textContent = `Berhasil dibuat: ${key}`;
+      renderDashboard();
+    });
+
+    window.copyKey = (key) => navigator.clipboard?.writeText(key);
+    window.resetHwid = (idx) => {
+      const keys = loadKeys();
+      if (!keys[idx]) return;
+      keys[idx].hwid = "";
+      saveKeys(keys);
+      renderDashboard();
+    };
+    window.deleteKey = (idx) => {
+      const keys = loadKeys();
+      keys.splice(idx, 1);
+      saveKeys(keys);
+      renderDashboard();
+    };
+
+    if (sessionStorage.getItem(AUTH_STORAGE) === "1") {
+      setAuthState(true);
+    } else {
+      setAuthState(false);
+    }
+  </script>
+</body>
+</html>
+nst activeEl = document.getElementById("statActive");
       const expiredEl = document.getElementById("statExpired");
       if (totalEl) totalEl.textContent = String((keys || []).length);
       if (activeEl) activeEl.textContent = String(active);
